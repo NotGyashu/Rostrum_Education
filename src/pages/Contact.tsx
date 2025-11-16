@@ -1,13 +1,7 @@
 function Contact() {
   return (
-    <div className="contact-page">
+    <div className="contact-page min-h-[80vh] flex flex-col items-center justify-center p-8">
       <h1>Contact Us</h1>
-      <form>
-        <input type="text" placeholder="Name" />
-        <input type="email" placeholder="Email" />
-        <textarea placeholder="Message"></textarea>
-        <button type="submit">Submit</button>
-      </form>
     </div>
   )
 }

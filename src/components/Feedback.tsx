@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import FeedbackCard from "./ui/FeedbackCard";
-import HeroButton from "./ui/HeroButton";
+import FeedbackCard, { PROFILE_SECTION_WIDTH } from "./ui/FeedbackCard";
 
 type SingleFeedback = {
   img: string;
@@ -23,7 +22,25 @@ function Feedback({ feedbackData }: FeedbackProps) {
   const carouselRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(window.innerWidth);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(true); // assuming starts at left
+  const [canScrollRight, setCanScrollRight] = useState(true);
+  const [currentIndex, setCurrentIndex] = useState(0);
+
+  // Total feedback cards (excluding More card from regular navigation)
+  const feedbackCount = feedbackData.feedbacks.length;
+  // Max index should be feedbackCount - 1, so last position shows last feedback + More card peek
+  const maxIndex = feedbackCount - 1;
+
+  // Responsive container widths
+  let containerWidthVw = 90;
+  if (containerWidth >= 1024) containerWidthVw = 50;
+  else if (containerWidth >= 768) containerWidthVw = 70;
+
+  const containerWidthPx = (containerWidth * containerWidthVw) / 100;
+  
+  // Card width calculation: container width minus peek width (profile section + gap)
+  const GAP = 16; // Gap between cards
+  const PEEK_WIDTH = PROFILE_SECTION_WIDTH + GAP; // Show only profile section as peek
+  const CARD_WIDTH = containerWidthPx - PEEK_WIDTH;
 
   useEffect(() => {
     const handleResize = () => setContainerWidth(window.innerWidth);
@@ -31,57 +48,47 @@ function Feedback({ feedbackData }: FeedbackProps) {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Update scroll button visibility on scroll
+  // Update scroll button visibility based on current index
   useEffect(() => {
-    const onScroll = () => {
-      if (!carouselRef.current) return;
+    setCanScrollLeft(currentIndex > 0);
+    setCanScrollRight(currentIndex < maxIndex);
+  }, [currentIndex, maxIndex]);
 
-      const { scrollLeft, scrollWidth, clientWidth } = carouselRef.current;
+  const scrollToIndex = (idx: number) => {
+    if (!carouselRef.current) return;
+    const clampedIdx = Math.min(Math.max(idx, 0), maxIndex);
+    setCurrentIndex(clampedIdx);
+    
+    // Subtle spring animation with slight overshoot
+    const targetPosition = clampedIdx * (CARD_WIDTH + GAP);
+    const startPosition = carouselRef.current.scrollLeft;
+    const distance = targetPosition - startPosition;
+    const duration = 1500; // milliseconds
+    const startTime = performance.now();
 
-      setCanScrollLeft(scrollLeft > 5);
-      setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 5);
+    // Subtle spring easing - small overshoot only
+    const easeOutBack = (t: number): number => {
+      const c1 = 1.4; // Reduced from default 1.70158 for subtler effect
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
     };
 
-    const node = carouselRef.current;
-    if (node) {
-      node.addEventListener("scroll", onScroll);
-      // initial check
-      onScroll();
-    }
+    const animateScroll = (currentTime: number) => {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const easedProgress = easeOutBack(progress);
+      
+      if (carouselRef.current) {
+        carouselRef.current.scrollLeft = startPosition + distance * easedProgress;
+      }
 
-    return () => {
-      if (node) node.removeEventListener("scroll", onScroll);
+      if (progress < 1) {
+        requestAnimationFrame(animateScroll);
+      }
     };
-  }, []);
 
-  // Responsive widths
-  let wrapWidthVw = "90vw";
-  if (containerWidth >= 1024) wrapWidthVw = "50vw";
-  else if (containerWidth >= 768) wrapWidthVw = "60vw";
-
-  const wrapWidthPx = containerWidth * (parseFloat(wrapWidthVw) / 100);
-  const CARD_WIDTH = wrapWidthPx * 0.7;
-  const GAP = 24;
-
-  const cardCount = feedbackData.feedbacks.length;
-const visibleCount = Math.floor(wrapWidthPx / (CARD_WIDTH + GAP));
-
-// If only peeking the second card, you might subtract less than 1
-const maxIndex = Math.max(cardCount - visibleCount, 0);
-
-const scrollToIndex = (idx: number) => {
-  if (!carouselRef.current) return;
-  // Clamp index so you never scroll into whitespace
-  const clampedIdx = Math.min(Math.max(idx, 0), maxIndex);
-  carouselRef.current.scrollTo({
-    left: clampedIdx * (CARD_WIDTH + GAP),
-    behavior: "smooth",
-  });
-};
-
-
-  // Track current index manually (optional for button disable)
-  const currentIndex = Math.round((carouselRef.current?.scrollLeft ?? 0) / (CARD_WIDTH + GAP));
+    requestAnimationFrame(animateScroll);
+  };
 
   return (
     <section className="py-14 w-full flex flex-col items-center justify-center feedback-gradient">
@@ -94,43 +101,48 @@ const scrollToIndex = (idx: number) => {
       <div className="relative w-full flex justify-center items-center">
         <div
           ref={carouselRef}
-          className="flex flex-row overflow-x-auto snap-x snap-mandatory scrollbar-hide transition-all duration-500 rounded-[28px] bg-transparent"
+          className="flex flex-row overflow-x-hidden scrollbar-hide rounded-[28px] bg-transparent"
           style={{
-            width: wrapWidthVw,
-            scrollPaddingLeft: 0,
+            width: `${containerWidthPx}px`,
+            scrollSnapType: "none",
           }}
         >
           {feedbackData.feedbacks.map((fb, i) => (
             <div
               key={i}
-              className="snap-start flex-shrink-0 mr-6 transition-transform duration-500"
+              className="flex-shrink-0"
               style={{
-                width: CARD_WIDTH,
-                minWidth: CARD_WIDTH,
-                maxWidth: CARD_WIDTH,
-                opacity: 1,
+                width: `${CARD_WIDTH}px`,
+                minWidth: `${CARD_WIDTH}px`,
+                marginRight: `${GAP}px`,
               }}
             >
               <FeedbackCard data={fb} />
             </div>
           ))}
-          <div className="flex w-[100px] flex-col text-sm w-full items-center  py-15 px-5 rounded-[28px] feedbackCard-gradient 
-    feedbackCard-svg-bg text-white">
-          <div>Listenn  More from our student</div>
-          <button
-      className="px-3 py-1 flex items-center justify-center font-bold text-base"
-      style={{
-        background: "#2F4DA4",
-        color: "#F6F6F6",
-        fontFamily: "Satoshi, Inter, Arial, sans-serif",
-        boxShadow: "0 2px 10px 0 rgba(0,0,0,0.13)",
-        borderRadius: "0px 10px 0px 10px",
-      }}
-      
-    >
-      More
-    </button>
-</div>
+          {/* More Card */}
+          <div 
+            className="flex-shrink-0 flex flex-col items-center justify-center gap-4 py-10 px-6 rounded-[28px] feedbackCard-gradient feedbackCard-svg-bg text-white text-center overflow-hidden"
+            style={{
+              width: "160px"
+            }}
+          >
+            <div className="text-sm sm:text-base font-medium px-2 break-words w-full">
+              More from our students
+            </div>
+            <button
+              className="px-4  flex items-center justify-center font-bold text-sm sm:text-base whitespace-nowrap"
+              style={{
+                background: "white",
+                color: "#2F4DA4",
+                fontFamily: "Satoshi, Inter, Arial, sans-serif",
+                boxShadow: "0 2px 10px 0 rgba(0,0,0,0.13)",
+                borderRadius: "0px 10px 0px 10px",
+              }}
+            >
+              More
+            </button>
+          </div>
         </div>
 
         {/* Right arrow button */}

@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 
 type HeroButtonProps = {
   label: string;
-  color: string; // pass Tailwind hex code or utility (e.g., '#3458b1' or 'bg-[#3458b1]')
+  color: string; // pass Tailwind hex code or utility (e.g., '#19306b0e' or 'bg-[#3458b1]')
   link: string; // URL for the button link
 };
 
